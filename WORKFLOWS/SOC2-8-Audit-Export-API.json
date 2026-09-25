@@ -1,0 +1,374 @@
+{
+  "name": "SOC2-8-Audit-Export-API",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "audit-export",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "57ab4321-948a-46a4-8d19-32be8604935d",
+      "name": "Webhook: Audit Export Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1712,
+        0
+      ],
+      "webhookId": "a7908301-7528-479a-8250-3497925a0084"
+    },
+    {
+      "parameters": {
+        "jsCode": "const headers = items[0].json.headers || {};\nconst b = items[0].json.body || {};\n\n// Validate required fields\nif (!b.framework || !b.period_start || !b.period_end || !b.requested_by) {\n  throw new Error('Missing required fields: framework, period_start, period_end, requested_by');\n}\n\nif (!['SOC2', 'ISO27001'].includes(b.framework)) {\n  throw new Error('Invalid framework. Must be SOC2 or ISO27001');\n}\n\nreturn [{\n  json: {\n    framework: b.framework,\n    period_start: b.period_start,\n    period_end: b.period_end,\n    requested_by: b.requested_by\n  }\n}];"
+      },
+      "id": "4f16fe30-a844-45dc-80f3-03553d84702f",
+      "name": "Code: Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1424,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_exports (requested_by, framework, period_start, period_end, status) VALUES ($1,$2,$3,$4,'processing') RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [$json.requested_by, $json.framework, $json.period_start, $json.period_end] }}"
+        }
+      },
+      "id": "1da3710f-34fb-4412-9fc9-0962947e7da1",
+      "name": "Postgres: Insert audit_exports Row",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -1088,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.control_id, c.framework, c.control_family, c.title, cs.status, cs.updated_at,\n       ec.evidence_type, ec.source_system, ec.collected_at, aa.verdict, aa.confidence, aa.rationale\nFROM controls c\nJOIN control_status cs ON cs.control_id = c.control_id\nJOIN evidence_collections ec ON ec.id = cs.last_evidence_id\nLEFT JOIN ai_assessments aa ON aa.evidence_collection_id = ec.id\nWHERE c.framework = $1 AND cs.period_start >= $2 AND cs.period_end <= $3\nORDER BY c.control_family, c.control_id;",
+        "options": {
+          "queryReplacement": "={{ [$('Code: Validate Request').item.json.framework, $('Code: Validate Request').item.json.period_start, $('Code: Validate Request').item.json.period_end] }}"
+        }
+      },
+      "id": "755d13ee-8f78-4977-b743-4222970824b6",
+      "name": "Postgres: Pull Evidence Matrix",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -864,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = items.map(i => i.json);\nconst headers = Object.keys(rows[0] ?? {control_id:''});\nconst csv = [headers.join(','), ...rows.map(r => headers.map(h => `\"${String(r[h] ?? '').replace(/\"/g,'\"\"')}\"`).join(','))].join('\\n');\nreturn [{ json: { csv, filename: `audit-export-${Date.now()}.csv` }, binary: { data: { data: Buffer.from(csv).toString('base64'), mimeType: 'text/csv', fileName: `audit-export-${Date.now()}.csv` } } }];"
+      },
+      "id": "80ac2394-69b8-40b8-b6b7-ca12639fafd9",
+      "name": "Code: Generate CSV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE audit_exports \nSET status = 'complete', s3_object_key = $1 \nWHERE id = $2\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.webViewLink || $json.id, $('Postgres: Insert audit_exports Row').first().json.id] }}"
+        }
+      },
+      "id": "be975edb-8bfb-454f-805d-80306c4ffc77",
+      "name": "Postgres: Update audit_exports (complete)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -112,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"complete\", \"download_url\": $json.s3_object_key, \"export_id\": $json.id } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "759f454d-99ec-4e6f-a0b8-a14c04838865",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C2YN77S2X",
+          "mode": "id"
+        },
+        "text": "=:page_facing_up: *Audit Evidence Package Ready*\n*Requester*: {{ $('Code: Validate Request').first().json.requested_by }}\n*Framework*: {{ $('Code: Validate Request').first().json.framework }}\n*Period*: {{ $('Code: Validate Request').first().json.period_start }} to {{ $('Code: Validate Request').first().json.period_end }}\n*Download Link*: {{ $json.s3_object_key }}",
+        "otherOptions": {}
+      },
+      "id": "05d89053-9e96-4917-9211-078d69675e4c",
+      "name": "Slack: Notify Requester",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        272,
+        80
+      ],
+      "webhookId": "908ef2b6-7176-4d96-acea-61512754bfe5",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.filename }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1a4CumXuBvWtvjQVdyh-63qqRgrF3Palq",
+          "mode": "list",
+          "cachedResultName": "SOC DATA",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1a4CumXuBvWtvjQVdyh-63qqRgrF3Palq"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -352,
+        0
+      ],
+      "id": "62c329cd-790d-40d3-8837-ebf56658ddfc",
+      "name": "Google Drive: Upload CSV",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "82JP1K8coZyAt7tB",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 208,
+        "width": 352,
+        "color": "#260808"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1920,
+        -48
+      ],
+      "typeVersion": 1,
+      "id": "e8d7179a-af8f-49df-bad7-338b1cfc3736",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# VALIDATE ",
+        "height": 256,
+        "color": "#3A0823"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1520,
+        -96
+      ],
+      "typeVersion": 1,
+      "id": "07829d5d-f0ad-45c1-8474-166f7b56bf32",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# POSTGRES NODE",
+        "height": 304,
+        "width": 496,
+        "color": "#21052E"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1184,
+        -112
+      ],
+      "typeVersion": 1,
+      "id": "fa9d5350-79f7-451c-af97-d9f259069421",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# DRIVE UPLOAD",
+        "height": 304,
+        "width": 688,
+        "color": "#060932"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -640,
+        -112
+      ],
+      "typeVersion": 1,
+      "id": "1cf07dea-94b3-4404-8b80-36c5f117733b",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# RESPONSE",
+        "height": 432,
+        "width": 288,
+        "color": "#08393F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        176,
+        -192
+      ],
+      "typeVersion": 1,
+      "id": "531824d9-7c54-488c-b19a-398d4ddf5e3f",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook: Audit Export Request": {
+      "main": [
+        [
+          {
+            "node": "Code: Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Insert audit_exports Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Insert audit_exports Row": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Pull Evidence Matrix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Pull Evidence Matrix": {
+      "main": [
+        [
+          {
+            "node": "Code: Generate CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Generate CSV": {
+      "main": [
+        [
+          {
+            "node": "Google Drive: Upload CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Update audit_exports (complete)": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack: Notify Requester",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive: Upload CSV": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Update audit_exports (complete)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e3956293-b0f8-4900-a114-8e874b7359f2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "Psn9MNeKb1tgfI2A",
+  "tags": []
+}

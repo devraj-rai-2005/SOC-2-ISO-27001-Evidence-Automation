@@ -1,0 +1,890 @@
+{
+  "name": "SOC2-4-AI-Validator",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "evidence_collection_id"
+            }
+          ]
+        }
+      },
+      "id": "d400e4bc-b86b-4144-8978-3f9ba06f77ba",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -2240,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT ec.id, ec.control_id, ec.evidence_type, ec.source_system, ec.raw_data, ec.collected_at,\n       c.framework, c.title, c.requirement_text\nFROM evidence_collections ec\nJOIN controls c ON c.control_id = ec.control_id\nWHERE ec.id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$json.evidence_collection_id] }}"
+        }
+      },
+      "id": "02cd3f1b-897a-4a78-856c-d4a8cb40c23b",
+      "name": "Postgres: Fetch Evidence + Control",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -2000,
+        -736
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = items[0].json;\nconst userPrompt = `CONTROL: ${d.control_id} - ${d.title}\\nFRAMEWORK: ${d.framework}\\nREQUIREMENT: ${d.requirement_text}\\nEVIDENCE TYPE: ${d.evidence_type}\\nSOURCE SYSTEM: ${d.source_system}\\nCOLLECTED AT: ${d.collected_at}\\n\\nEVIDENCE DATA (JSON):\\n${JSON.stringify(d.raw_data, null, 2)}\\n\\nEvaluate strictly whether this evidence satisfies the control requirement above. Consider completeness, staleness, and whether the configuration is objectively compliant — do not assume intent.`;\nreturn [{ json: { ...d, userPrompt, retryCount: 0 } }];"
+      },
+      "id": "421e85e1-2a5a-4ce9-b959-8d304915f187",
+      "name": "Code: Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1776,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function extractJson(text) {\n  const cleaned = text.replace(/```json|```/g, '').trim();\n  return JSON.parse(cleaned);\n}\n\nconst raw = items[0].json;\nconst carried = $('Code: Build Prompt').first().json;\n\n// Extract response text from Gemini's response structure\nconst text = raw.candidates?.[0]?.content?.parts?.[0]?.text ?? '';\n\nlet parsed;\ntry {\n  parsed = extractJson(text);\n  const required = ['verdict', 'confidence', 'rationale', 'flagged_issues'];\n  for (const k of required) {\n    if (!(k in parsed)) throw new Error(`Missing field ${k}`);\n  }\n  if (!['pass', 'fail', 'partial'].includes(parsed.verdict)) throw new Error('Invalid verdict');\n  if (typeof parsed.confidence !== 'number' || parsed.confidence < 0 || parsed.confidence > 1) throw new Error('Invalid confidence');\n} catch (e) {\n  return [{\n    json: {\n      parseError: true,\n      errorMessage: e.message,\n      rawText: text,\n      retryCount: (carried.retryCount ?? 0) + 1,\n      evidence_collection_id: carried.id,\n      userPrompt: carried.userPrompt\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ...parsed,\n    evidence_collection_id: carried.id,\n    control_id: carried.control_id,\n    title: carried.title,\n    raw_llm_response: raw\n  }\n}];"
+      },
+      "id": "a9b2ef00-8ace-4426-8df6-392f573d00a7",
+      "name": "Code: Parse + Validate LLM Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1168,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.parseError ?? false }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              },
+              "id": "7e29734b-4840-4086-913b-8bda9921ca37"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cbf2111a-ad88-4658-b4da-43ecd2f90fff",
+      "name": "IF: Parse Error",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -944,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...items[0].json, userPrompt: items[0].json.userPrompt + '\\n\\nYour previous response was not valid JSON. Return ONLY the JSON object, nothing else.' } }];"
+      },
+      "id": "9ac46152-b09d-4a4e-b141-137b76e0b4c2",
+      "name": "Code: Build Stricter Retry Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -624,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.retryCount}}",
+              "rightValue": "1",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7e95d873-e24a-4c3d-af3c-4db25899ee60",
+      "name": "IF: Retry Limit Reached",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -384,
+        -736
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { verdict: 'partial', confidence: 0.0, rationale: 'AI response could not be parsed after retry — routed for mandatory human review.',\n  flagged_issues: ['llm_parse_failure'], recommended_remediation: null, evidence_collection_id: items[0].json.evidence_collection_id,\n  raw_llm_response: { error: items[0].json.errorMessage, rawText: items[0].json.rawText } } }];"
+      },
+      "id": "417b3ed0-bbf4-47ef-8e8b-273db7342aa7",
+      "name": "Code: Force Into Review Queue (Unparseable)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        -752
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO execution_log (workflow_name, node_name, status, message, payload) VALUES ('SOC2-AI-Validator','Code: Parse + Validate LLM Response','error',$1,$2::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [$json.errorMessage, JSON.stringify({rawText: $json.rawText, evidence_collection_id: $json.evidence_collection_id})] }}"
+        }
+      },
+      "id": "d09416bb-97cb-4f52-b093-975443a27b73",
+      "name": "Postgres: Log Parse Failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        160,
+        -752
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO ai_assessments (\n  evidence_collection_id,\n  model,\n  verdict,\n  confidence,\n  rationale,\n  flagged_issues,\n  recommended_remediation,\n  raw_llm_response\n) VALUES (\n  {{ $json.evidence_collection_id }},\n  'gemini-3.1-flash-lite',\n  '{{ $json.verdict }}',\n  {{ $json.confidence }},\n  '{{ $json.rationale.replace(/'/g, \"''\") }}',\n  '{{ JSON.stringify($json.flagged_issues).replace(/'/g, \"''\") }}'::jsonb,\n  {{ $json.recommended_remediation ? `'${$json.recommended_remediation.replace(/'/g, \"''\")}'` : 'NULL' }},\n  '{{ JSON.stringify($json.raw_llm_response).replace(/'/g, \"''\") }}'::jsonb\n)\nRETURNING id;",
+        "options": {}
+      },
+      "id": "2844f865-8a98-4e6b-ad05-dea964447721",
+      "name": "Postgres: Insert AI Assessment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -656,
+        -128
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Code: Parse + Validate LLM Response').first().json.confidence }}",
+              "rightValue": 0.85,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "id": "5c41c948-0c3b-4ae6-b9cf-830ef1f1f64c"
+            },
+            {
+              "leftValue": "={{ $('Code: Parse + Validate LLM Response').first().json.verdict }}",
+              "rightValue": "partial",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "id": "17a930a4-9ee8-497c-89ae-cbeabaa0a7a7"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b15fdf3a-a9df-42b6-9a6f-6731ab3dbabd",
+      "name": "IF: High-Confidence Auto-Decision",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -432,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Code: Parse + Validate LLM Response').first().json.verdict }}",
+                    "rightValue": "pass",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "4bfc2525-9b21-4295-a047-bd978f3cc2c5"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pass"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Code: Parse + Validate LLM Response').first().json.verdict }}",
+                    "rightValue": "fail",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e6e1781b-5228-4535-918d-546db5bd3776"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "fail"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "b52e7750-4275-4b61-ab97-328438b4aa2d",
+      "name": "Switch: Verdict",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -16,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO control_status (control_id,period_start,period_end,status,last_evidence_id)\nVALUES ($1,current_date,current_date,'pass',$2)\nON CONFLICT (control_id,period_start,period_end) DO UPDATE SET status='pass', last_evidence_id=$2, updated_at=now();",
+        "options": {
+          "queryReplacement": "={{ [$json.control_id, $json.evidence_collection_id] }}"
+        }
+      },
+      "id": "a1b24203-4552-404c-b6e4-2802c9569d93",
+      "name": "Postgres: Upsert control_status = pass",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        304,
+        -368
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO control_status (control_id, period_start, period_end, status, last_evidence_id)\nVALUES (\n  '{{ $('Code: Parse + Validate LLM Response').first().json.control_id }}',\n  CURRENT_DATE,\n  CURRENT_DATE,\n  'fail',\n  {{ $('Code: Parse + Validate LLM Response').first().json.evidence_collection_id }}\n)\nON CONFLICT (control_id, period_start, period_end) \nDO UPDATE SET \n  status = 'fail', \n  last_evidence_id = {{ $('Code: Parse + Validate LLM Response').first().json.evidence_collection_id }}, \n  updated_at = NOW();",
+        "options": {}
+      },
+      "id": "d8fdb0b5-4a06-402f-b38f-a707f708de49",
+      "name": "Postgres: Upsert control_status = fail",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        256,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "hUdfNJl2RiMujOQb",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/hUdfNJl2RiMujOQb",
+          "cachedResultName": "SOC2-6-Gap-Ticket-Creator"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "control_id": "={{ $('Code: Parse + Validate LLM Response').first().json.control_id }}",
+            "evidence_collection_id": "={{ $('Code: Parse + Validate LLM Response').first().json.evidence_collection_id.toString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "control_id",
+              "displayName": "control_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "evidence_collection_id",
+              "displayName": "evidence_collection_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "ae92d187-d803-4506-828a-1dc5ea7b19dc",
+      "name": "Execute Workflow: Gap Ticket Creator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C2YN77S2X",
+          "mode": "id"
+        },
+        "text": "=",
+        "otherOptions": {}
+      },
+      "id": "b71baa5b-34d8-4d25-b5d6-b747787cecfb",
+      "name": "Slack: Post Interactive Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        304,
+        336
+      ],
+      "webhookId": "f4a597b6-1a2d-4742-ada9-5a8363e97bf0",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE review_queue SET slack_channel = $1, slack_message_ts = $2 WHERE id = $3;",
+        "options": {
+          "queryReplacement": "={{ [$json.channel, $json.ts, $('Postgres: Insert Review Queue Row').first().json.id] }}"
+        }
+      },
+      "id": "f2b0e0bf-daf4-42aa-a32a-6bf150a5aef6",
+      "name": "Postgres: Store Slack Message TS",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        528,
+        336
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=AIzaSyDx4f4Jr4YkOvXnt8wqGuWz6gUCwypFNb0",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    \"system_instruction\": {\n      \"parts\": [\n        {\n          \"text\": \"You are a SOC 2 / ISO 27001 compliance evidence auditor. You evaluate technical evidence collected from cloud and code infrastructure against a specific control requirement. Be conservative: mark a control PASS only when the evidence unambiguously satisfies the requirement. If evidence is incomplete, stale, or ambiguous, use 'partial' and lower your confidence. Respond with ONLY valid JSON, no markdown fences, no prose before or after, matching exactly this schema: {\\\"verdict\\\": \\\"pass|fail|partial\\\", \\\"confidence\\\": 0.0-1.0, \\\"rationale\\\": \\\"2-4 factual sentences citing specific evidence fields\\\", \\\"flagged_issues\\\": [\\\"string\\\"], \\\"recommended_remediation\\\": \\\"string or null\\\"}\"\n        }\n      ]\n    },\n    \"contents\": [\n      {\n        \"parts\": [\n          {\n            \"text\": $json.userPrompt\n          }\n        ]\n      }\n    ],\n    \"generationConfig\": {\n      \"response_mime_type\": \"application/json\",\n      \"temperature\": 0.1\n    }\n  }\n}}",
+        "options": {}
+      },
+      "id": "09c58735-dfec-4600-a10e-de4e346fea50",
+      "name": "HTTP: Gemini — Evaluate Evidence",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1456,
+        -736
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 208,
+        "width": 400,
+        "color": "#310707"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2496,
+        -784
+      ],
+      "typeVersion": 1,
+      "id": "5d90a913-63d5-4414-96c9-8cb7f2b8ab5f",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# PROMPT BUILDING",
+        "height": 272,
+        "width": 432,
+        "color": "#330A20"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2048,
+        -816
+      ],
+      "typeVersion": 1,
+      "id": "ac19886b-509b-488d-9d12-f2848f3c4659",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# EVALUATION",
+        "height": 288,
+        "width": 752,
+        "color": "#2C0729"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1552,
+        -816
+      ],
+      "typeVersion": 1,
+      "id": "6825a1f2-83ce-486c-b49c-a9c426b680cd",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# PROMPT CHECKING",
+        "height": 288,
+        "width": 512,
+        "color": "#0A0628"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -720,
+        -816
+      ],
+      "typeVersion": 1,
+      "id": "42b5717a-6965-4d80-b84a-4d98b7d7da0f",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# FAILURE ALERT",
+        "height": 272,
+        "width": 464,
+        "color": "#09242F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -144,
+        -832
+      ],
+      "typeVersion": 1,
+      "id": "f1eba1dd-35e5-4805-ae85-f07eef78447f",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# POSTGRES AI ASSESMENT",
+        "height": 256,
+        "width": 464,
+        "color": "#052320"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -720,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "2e961952-74c2-4d98-a821-61b75bc16889",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "# SLACK ALERT",
+        "height": 272,
+        "width": 736,
+        "color": "#09390F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -16,
+        256
+      ],
+      "typeVersion": 1,
+      "id": "bea3ed1f-6181-427b-a213-b46b59d6a868",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO review_queue (evidence_collection_id, ai_assessment_id, reason, status)\nVALUES ($1,$2,$3,'pending') RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [$json.evidence_collection_id, $json.ai_assessment_id, $json.confidence < 0.85 ? 'low_confidence' : 'partial_verdict'] }}"
+        }
+      },
+      "id": "d7ba6edf-460d-4cb6-87e2-69d9f206fd46",
+      "name": "Postgres: Insert Review Queue Row",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        80,
+        336
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# SWITCH",
+        "height": 240,
+        "color": "#1A2702"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -96,
+        -432
+      ],
+      "typeVersion": 1,
+      "id": "128ec28b-b4b8-4e9a-8d9c-541c153631cf",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "# PASS MESSAGE",
+        "height": 272,
+        "color": "#372306"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        256,
+        -448
+      ],
+      "typeVersion": 1,
+      "id": "898dcc7b-ec77-4e41-8f47-edbec97609d2",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "content": "# FAIL WORKFLOW CALLING",
+        "height": 240,
+        "width": 480,
+        "color": "#2E3831"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        176,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "bd175c02-c731-4a55-9402-df8465b40c15",
+      "name": "Sticky Note9"
+    }
+  ],
+  "pinData": {
+    "Execute Workflow Trigger": [
+      {
+        "json": {
+          "evidence_collection_id": 1
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Fetch Evidence + Control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Fetch Evidence + Control": {
+      "main": [
+        [
+          {
+            "node": "Code: Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Gemini — Evaluate Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Parse + Validate LLM Response": {
+      "main": [
+        [
+          {
+            "node": "IF: Parse Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: Parse Error": {
+      "main": [
+        [
+          {
+            "node": "Code: Build Stricter Retry Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres: Insert AI Assessment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Build Stricter Retry Prompt": {
+      "main": [
+        [
+          {
+            "node": "IF: Retry Limit Reached",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: Retry Limit Reached": {
+      "main": [
+        [
+          {
+            "node": "Code: Force Into Review Queue (Unparseable)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Gemini — Evaluate Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Force Into Review Queue (Unparseable)": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Log Parse Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Insert AI Assessment": {
+      "main": [
+        [
+          {
+            "node": "IF: High-Confidence Auto-Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: High-Confidence Auto-Decision": {
+      "main": [
+        [
+          {
+            "node": "Switch: Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres: Insert Review Queue Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: Verdict": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Upsert control_status = pass",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres: Upsert control_status = fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Upsert control_status = fail": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow: Gap Ticket Creator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Post Interactive Approval": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Store Slack Message TS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Gemini — Evaluate Evidence": {
+      "main": [
+        [
+          {
+            "node": "Code: Parse + Validate LLM Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Insert Review Queue Row": {
+      "main": [
+        [
+          {
+            "node": "Slack: Post Interactive Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "70f0003e-c2ff-458c-9a4f-5b000691a77d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "xn3snvLuCUPMKogr",
+  "tags": []
+}

@@ -1,0 +1,403 @@
+{
+  "name": "SOC2-6-Gap-Ticket-Creator",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "control_id"
+            },
+            {
+              "name": "evidence_collection_id"
+            }
+          ]
+        }
+      },
+      "id": "73ead0ca-09e5-4f7a-b90b-3144010b4cee",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -720,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM gap_tickets WHERE control_id = $1 AND status = 'open';",
+        "options": {
+          "queryReplacement": "={{ [$json.control_id] }}"
+        }
+      },
+      "id": "c2ddb061-b8f4-4a68-92af-1cfdabdbe626",
+      "name": "Postgres: Check Existing Open Ticket",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -464,
+        48
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Boolean($json.id) }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              },
+              "id": "6b90c988-6b6d-4232-b9b4-711983e13765"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "339f9c27-e016-45c4-81af-1fae92f91d4d",
+      "name": "IF: No Open Ticket Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -160,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT control_id, title, framework, owner_email, slack_user_id, sla_days\nFROM controls\nWHERE control_id = '{{ $('Execute Workflow Trigger').first().json.control_id.trim() }}';",
+        "options": {}
+      },
+      "id": "393805e0-72cf-41ea-baf4-01b6c321fdef",
+      "name": "Postgres: Fetch Control Detail",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        208,
+        -144
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO gap_tickets (control_id, evidence_collection_id, ticket_key, ticket_url)\nVALUES (\n  '{{ $('Postgres: Fetch Control Detail').first().json.control_id }}',\n  {{ $('Execute Workflow Trigger').first().json.evidence_collection_id }},\n  '{{ $json.key }}',\n  'https://devrajraios7.atlassian.net/browse/{{ $json.key }}'\n)\nRETURNING *;INSERT INTO gap_tickets (control_id, evidence_collection_id, ticket_key, ticket_url)\nVALUES (\n  '{{ $('Postgres: Fetch Control Detail').first().json.control_id }}',\n  {{ $('Execute Workflow Trigger').first().json.evidence_collection_id }},\n  '{{ $json.key }}',\n  'https://devrajraios7.atlassian.net/browse/{{ $json.key }}'\n)\nRETURNING *;",
+        "options": {}
+      },
+      "id": "6d2ba08e-4046-4371-852a-64a061e3558f",
+      "name": "Postgres: Insert Gap Ticket",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        768,
+        -144
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      },
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "C0C2YN77S2X"
+        },
+        "text": "=:rotating_light: *New Compliance Gap Ticket Created*\n*Control*: {{ $('Postgres: Fetch Control Detail').first().json.control_id }} — {{ $('Postgres: Fetch Control Detail').first().json.title }}\n*Jira Ticket*: <https://devrajraios7.atlassian.net/browse/{{ $('HTTP: Create Jira Issue').first().json.key }}|{{ $('HTTP: Create Jira Issue').first().json.key }}>\n*Framework*: {{ $('Postgres: Fetch Control Detail').first().json.framework }}\n*SLA Window*: {{ $('Postgres: Fetch Control Detail').first().json.sla_days }} days\n*Assigned Owner*: {{ $('Postgres: Fetch Control Detail').first().json.owner_email }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "cf7d4321-7d7b-4c8d-9e5c-253526dcec57",
+      "name": "Slack: Notify Control Owner",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        -144
+      ],
+      "webhookId": "ad05d961-6b77-401c-8849-a95a08bd3a67",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C2YN77S2X",
+          "mode": "id"
+        },
+        "text": "=Gap for *{{$json.control_id}}* recurred but is already tracked in open ticket {{$json.ticket_key}}.",
+        "otherOptions": {}
+      },
+      "id": "570d601f-60e7-4e23-9f60-278e2813d9d5",
+      "name": "Slack: Already Tracked Notice",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        272,
+        240
+      ],
+      "webhookId": "6a5c10cf-3b06-479d-b4b3-80b472a0b91a",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://devrajraios7.atlassian.net/rest/api/3/issue",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    \"fields\": {\n      \"project\": {\n        \"key\": \"KAN\"\n      },\n      \"summary\": `Compliance Gap: ${$('Postgres: Fetch Control Detail').first().json.control_id} — ${$('Postgres: Fetch Control Detail').first().json.title}`,\n      \"description\": {\n        \"type\": \"doc\",\n        \"version\": 1,\n        \"content\": [\n          {\n            \"type\": \"paragraph\",\n            \"content\": [\n              {\n                \"type\": \"text\",\n                \"text\": `Automated compliance monitoring detected a control failure for ${$('Postgres: Fetch Control Detail').first().json.control_id}. Remediate within ${$('Postgres: Fetch Control Detail').first().json.sla_days} days. Evidence Collection ID: ${$('Execute Workflow Trigger').first().json.evidence_collection_id}.`\n              }\n            ]\n          }\n        ]\n      },\n      \"issuetype\": {\n        \"name\": \"Task\"\n      },\n      \"labels\": [\n        \"compliance-gap\",\n        \"automated\",\n        $('Postgres: Fetch Control Detail').first().json.framework.toLowerCase()\n      ]\n    }\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        480,
+        -144
+      ],
+      "id": "4e5845bb-2d6e-4c93-9c0b-6da32bd19301",
+      "name": "HTTP: Create Jira Issue",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "qV25QrGSuSUfZcl8",
+          "name": "Unnamed credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 208,
+        "width": 336,
+        "color": "#3D0516"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -928,
+        16
+      ],
+      "typeVersion": 1,
+      "id": "d3c954cd-aabc-4d01-920d-c3193fe3d5dd",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# TICKET CHECKING",
+        "height": 272,
+        "color": "#280623"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -544,
+        -32
+      ],
+      "typeVersion": 1,
+      "id": "cfc47d03-378f-4541-8c4f-98482eb10834",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "TICKET VALIDATION",
+        "height": 256,
+        "width": 256,
+        "color": "#0E082B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -240,
+        -32
+      ],
+      "typeVersion": 1,
+      "id": "dd5a0205-b710-4a9d-ac25-350a0af867cb",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# SLACK RESPONSE",
+        "height": 256,
+        "color": "#073121"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        192,
+        160
+      ],
+      "typeVersion": 1,
+      "id": "0342df18-a282-4cda-8d75-57d93231e0f3",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# SLACK",
+        "height": 288,
+        "color": "#342009"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1024,
+        -240
+      ],
+      "typeVersion": 1,
+      "id": "42e1960f-7e39-4f42-ab33-c557813f7808",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# ISSUE CREATION",
+        "height": 288,
+        "width": 816,
+        "color": "#091A2F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        128,
+        -240
+      ],
+      "typeVersion": 1,
+      "id": "7502e61b-e437-40c0-8ba2-ba3cf34e8abb",
+      "name": "Sticky Note5"
+    }
+  ],
+  "pinData": {
+    "Execute Workflow Trigger": [
+      {
+        "json": {
+          "control_id": "CC6.8",
+          "evidence_collection_id": "1"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Check Existing Open Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Check Existing Open Ticket": {
+      "main": [
+        [
+          {
+            "node": "IF: No Open Ticket Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: No Open Ticket Exists": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Fetch Control Detail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: Already Tracked Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Fetch Control Detail": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Create Jira Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Insert Gap Ticket": {
+      "main": [
+        [
+          {
+            "node": "Slack: Notify Control Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Create Jira Issue": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Insert Gap Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "b350883a-37e2-40de-8627-4452abd034aa",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "hUdfNJl2RiMujOQb",
+  "tags": []
+}

@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS controls (
+    control_id          TEXT PRIMARY KEY,
+    framework           TEXT NOT NULL,
+    control_family      TEXT NOT NULL,
+    title               TEXT NOT NULL,
+    requirement_text    TEXT NOT NULL,
+    source_system       TEXT NOT NULL,
+    evidence_type       TEXT NOT NULL,
+    collection_params   JSONB NOT NULL DEFAULT '{}',
+    frequency           TEXT NOT NULL DEFAULT 'daily',
+    owner_email         TEXT NOT NULL,
+    slack_user_id       TEXT,
+    sla_days            INT NOT NULL DEFAULT 7,
+    active              BOOLEAN NOT NULL DEFAULT TRUE,
+    last_collected_at   TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO controls (control_id, framework, control_family, title, requirement_text, source_system, evidence_type, collection_params, frequency, owner_email, sla_days) VALUES
+('CC6.1','SOC2','Logical Access','IAM Password Policy Enforced',
+ 'The entity implements a password policy requiring minimum length, complexity, and periodic rotation for all IAM user accounts.',
+ 'aws','iam_password_policy','{"region":"us-east-1"}','daily','ciso@client.com',7),
+('CC6.1-MFA','SOC2','Logical Access','MFA Enforced for Privileged Users',
+ 'All IAM users with console access must have multi-factor authentication enabled.',
+ 'aws','iam_mfa_status','{"region":"us-east-1"}','daily','ciso@client.com',3),
+('CC6.6','SOC2','Encryption','S3 Buckets Encrypted at Rest',
+ 'All S3 buckets storing customer data must have server-side encryption enabled by default.',
+ 'aws','s3_encryption','{"region":"us-east-1","buckets":["prod-customer-data","prod-backups"]}','daily','security@client.com',3),
+('CC7.2','SOC2','Monitoring','CloudTrail Logging Enabled and Active',
+ 'The entity maintains continuous, tamper-evident audit logging of all API activity across all regions.',
+ 'aws','cloudtrail_status','{"region":"us-east-1"}','daily','security@client.com',1),
+('CC7.1','SOC2','Vulnerability Mgmt','GuardDuty Threat Detection Active',
+ 'The entity monitors for malicious or unauthorized behavior using automated threat detection.',
+ 'aws','guardduty_findings','{"region":"us-east-1"}','daily','security@client.com',1),
+('A.9.4.1','ISO27001','Access Control','Repository Branch Protection Enforced',
+ 'Access to program source code shall be restricted; changes to protected branches require review before merge.',
+ 'github','branch_protection','{"owner":"client-org","repo":"main-app","branch":"main"}','daily','eng-lead@client.com',3),
+('A.12.6.1','ISO27001','Vulnerability Mgmt','Dependency Vulnerabilities Tracked and Remediated',
+ 'Technical vulnerabilities in dependencies shall be identified and remediated within defined timeframes.',
+ 'github','dependabot_alerts','{"owner":"client-org","repo":"main-app"}','daily','eng-lead@client.com',14)
+ON CONFLICT (control_id) DO NOTHING;

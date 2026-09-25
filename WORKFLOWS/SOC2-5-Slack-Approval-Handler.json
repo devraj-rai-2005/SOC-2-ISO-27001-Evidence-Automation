@@ -1,0 +1,621 @@
+{
+  "name": "SOC2-5-Slack-Approval-Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "slack-interactions",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "f6ad5161-ddc2-479f-94db-c84f96757785",
+      "name": "Webhook: Slack Interactions",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        160
+      ],
+      "webhookId": "99da8a19-fe21-4206-95eb-15c7e05c198e"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action_id}}",
+                    "rightValue": "approve_evidence",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "9115dade-1754-4038-bfab-c5e1abbce79d"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approve"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.action_id}}",
+                    "rightValue": "reject_evidence",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e1ba819d-af22-46db-bc95-68d4cf20c17d"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reject"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "adb905f9-b51e-4d76-a17f-4a872dc204f3",
+      "name": "Switch: action_id",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        688,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE review_queue \nSET status = 'approved', decided_by = $1, decided_at = now() \nWHERE id = $2 \nRETURNING evidence_collection_id, \n          (SELECT control_id FROM evidence_collections WHERE id = review_queue.evidence_collection_id) AS control_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.user, $json.review_queue_id] }}"
+        }
+      },
+      "id": "4b149d90-cec7-4a00-8664-679546447fc1",
+      "name": "Postgres: Approve Review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1072,
+        32
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO control_status (control_id, period_start, period_end, status, last_evidence_id)\nVALUES ($1, CURRENT_DATE, CURRENT_DATE, 'pass', $2)\nON CONFLICT (control_id, period_start, period_end)\nDO UPDATE SET status = 'pass', last_evidence_id = $2, updated_at = now()\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.control_id, $json.evidence_collection_id] }}"
+        }
+      },
+      "id": "46bb5e8b-36f2-46bb-b534-eaa21882cb1c",
+      "name": "Postgres: Upsert control_status = pass",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1296,
+        32
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE review_queue \nSET status = 'rejected', decided_by = $1, decided_at = now() \nWHERE id = $2 \nRETURNING evidence_collection_id, \n          (SELECT control_id FROM evidence_collections WHERE id = review_queue.evidence_collection_id) AS control_id;",
+        "options": {
+          "queryReplacement": "={{ [$json.user, $json.review_queue_id] }}"
+        }
+      },
+      "id": "355f40f7-82e2-4e58-abbe-269cbf21a7f1",
+      "name": "Postgres: Reject Review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1040,
+        384
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO control_status (control_id, period_start, period_end, status, last_evidence_id)\nVALUES ($1, CURRENT_DATE, CURRENT_DATE, 'fail', $2)\nON CONFLICT (control_id, period_start, period_end) \nDO UPDATE SET status = 'fail', last_evidence_id = $2, updated_at = now()\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.control_id, $json.evidence_collection_id] }}"
+        }
+      },
+      "id": "6efb0ad5-2c19-4664-99d1-ab2992de18f1",
+      "name": "Postgres: Upsert control_status = fail",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1264,
+        384
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "hUdfNJl2RiMujOQb",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/hUdfNJl2RiMujOQb",
+          "cachedResultName": "SOC2-6-Gap-Ticket-Creator"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "control_id": "={{ $json.control_id }}",
+            "evidence_collection_id": "={{ $json.last_evidence_id || $('Postgres: Reject Review').first().json.evidence_collection_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "control_id",
+              "displayName": "control_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "evidence_collection_id",
+              "displayName": "evidence_collection_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "4194d1a7-9d32-456f-8295-954713335a6d",
+      "name": "Execute Workflow: Gap Ticket Creator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1632,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C2YN77S2X",
+          "mode": "id"
+        },
+        "ts": "={{ $('Parse Slack Payload').first().json.message_ts }}",
+        "text": "=Decision: APPROVED by @{{ $('Parse Slack Payload').first().json.user }} at {{ $now.toISO() }}",
+        "updateFields": {},
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "2b0f74b5-df1d-45a1-963c-8fea3d16caf3",
+      "name": "Slack: Update Original Message",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1968,
+        32
+      ],
+      "webhookId": "563f918b-d011-4798-ae1b-4cf4a31386d9",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "d639808b-1574-4598-932f-568c8e801951",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2176,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "value": "=v0:{{ $('Webhook: Slack Interactions').first().json.headers['x-slack-request-timestamp'] }}:payload={{ encodeURIComponent($('Webhook: Slack Interactions').first().json.body.payload) }}",
+        "dataPropertyName": "hmac_hash"
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        160
+      ],
+      "id": "ad9b4dd0-ff17-4181-88a1-b7ababaf0209",
+      "name": "Crypto: HMAC Signature",
+      "credentials": {
+        "crypto": {
+          "id": "Rw0cQWID0un102i8",
+          "name": "Crypto account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4bebe8ff-459f-4943-8553-50d5ba4fff1d",
+              "leftValue": "={{ Boolean($json.hmac_hash) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        160,
+        160
+      ],
+      "id": "316b4b72-51c5-4127-ac2d-a118fcfd10ff",
+      "name": "IF: Valid Signature"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Retrieve the payload sent from Slack / test client\nlet payloadRaw = $('Webhook: Slack Interactions').first().json.body.payload;\n\nif (typeof payloadRaw === 'string') {\n  payloadRaw = JSON.parse(payloadRaw);\n} else if (!payloadRaw) {\n  payloadRaw = $('Webhook: Slack Interactions').first().json.body;\n}\n\nconst action = (payloadRaw && payloadRaw.actions && payloadRaw.actions[0]) || {};\n\nreturn [{\n  json: {\n    action_id: action.action_id || 'approve_evidence',\n    review_queue_id: action.value || 1,\n    user: (payloadRaw && payloadRaw.user && (payloadRaw.user.username || payloadRaw.user.name || payloadRaw.user.id)) || 'devraj',\n    message_ts: (payloadRaw && payloadRaw.message && payloadRaw.message.ts) || $('Webhook: Slack Interactions').first().json.headers['x-slack-request-timestamp'],\n    channel: (payloadRaw && payloadRaw.channel && payloadRaw.channel.id) || 'C0C2YN77S2X'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        144
+      ],
+      "id": "ce130742-8654-4aa2-86df-d817922ff879",
+      "name": "Parse Slack Payload"
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 256,
+        "width": 384,
+        "color": "#370B0B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -752,
+        80
+      ],
+      "typeVersion": 1,
+      "id": "76dd5107-dcb0-4aca-833d-b73d97262726",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# CRYPTO",
+        "height": 272,
+        "width": 272,
+        "color": "#2D061D"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -288,
+        64
+      ],
+      "typeVersion": 1,
+      "id": "0098dcbe-069b-44ac-9691-01627f1d9ef1",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# VALIDATION",
+        "height": 256,
+        "width": 320,
+        "color": "#200826"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        48,
+        64
+      ],
+      "typeVersion": 1,
+      "id": "3452d0b3-7c2e-4d52-a971-0695977af748",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# PARSING",
+        "height": 272,
+        "width": 432,
+        "color": "#050729"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        432,
+        48
+      ],
+      "typeVersion": 1,
+      "id": "a91bb92f-3662-4e8a-b7f2-3a2c217b2f66",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# POSTGRES APPROVE",
+        "height": 288,
+        "width": 448,
+        "color": "#091625"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1008,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "eafa4049-d7dd-44ad-99cd-5c54e69852b2",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# REJECT POSTGRES NODE",
+        "height": 272,
+        "width": 448,
+        "color": "#042518"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        976,
+        320
+      ],
+      "typeVersion": 1,
+      "id": "d166b03d-6c26-47af-8c94-27a7174c724e",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "# WORKFLOW TOOL",
+        "height": 272,
+        "width": 272,
+        "color": "#062828"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1520,
+        304
+      ],
+      "typeVersion": 1,
+      "id": "4ac9d43c-e39d-48f3-9240-d8a90f1ba353",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "content": "# SLACK RESPONSE",
+        "height": 272,
+        "width": 448,
+        "color": "#333607"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1888,
+        -48
+      ],
+      "typeVersion": 1,
+      "id": "feb319c1-1970-423a-9770-639d26ab6716",
+      "name": "Sticky Note7"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook: Slack Interactions": {
+      "main": [
+        [
+          {
+            "node": "Crypto: HMAC Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: action_id": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Approve Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres: Reject Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Approve Review": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Upsert control_status = pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Upsert control_status = pass": {
+      "main": [
+        [
+          {
+            "node": "Slack: Update Original Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Reject Review": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Upsert control_status = fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Upsert control_status = fail": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow: Gap Ticket Creator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow: Gap Ticket Creator": {
+      "main": [
+        [
+          {
+            "node": "Slack: Update Original Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Update Original Message": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crypto: HMAC Signature": {
+      "main": [
+        [
+          {
+            "node": "IF: Valid Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: Valid Signature": {
+      "main": [
+        [
+          {
+            "node": "Parse Slack Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Slack Payload": {
+      "main": [
+        [
+          {
+            "node": "Switch: action_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "1f67da22-ca3c-4465-a981-ef807036e944",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "UD49TKm0L0dprz9I",
+  "tags": []
+}

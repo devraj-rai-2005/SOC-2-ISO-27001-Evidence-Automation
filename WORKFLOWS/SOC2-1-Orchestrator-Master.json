@@ -1,0 +1,864 @@
+{
+  "name": "SOC2-1-Orchestrator-Master",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 2 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c29747a7-048b-4d5b-9f30-c5a61de105b7",
+      "name": "Schedule Trigger — 02:00 UTC Daily",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1920,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM controls\nWHERE active = TRUE\nAND (\n  (frequency = 'daily') OR\n  (frequency = 'weekly' AND EXTRACT(DOW FROM now()) = 1) OR\n  (frequency = 'monthly' AND EXTRACT(DAY FROM now()) = 1) OR\n  (frequency = 'quarterly' AND EXTRACT(DAY FROM now()) = 1 AND EXTRACT(MONTH FROM now()) IN (1,4,7,10))\n)\nAND (last_collected_at IS NULL OR last_collected_at < now() - INTERVAL '20 hours');",
+        "options": {}
+      },
+      "id": "49b5927c-d670-4c98-a74c-9fa2dd38d050",
+      "name": "Postgres: Get Controls Due",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -1664,
+        624
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pure JS UUID generator - no require('crypto') needed\nconst runId = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n  const r = Math.random() * 16 | 0;\n  const v = c === 'x' ? r : (r & 0x3 | 0x8);\n  return v.toString(16);\n});\n\nconst today = new Date().toISOString().slice(0, 10);\n\nreturn items.map(item => {\n  item.json.collection_run_id = runId;\n  item.json.period_start = today;\n  item.json.period_end = today;\n  return item;\n});"
+      },
+      "id": "9de13624-1eb0-4082-99ac-c91e606cd5a8",
+      "name": "Code: Assign Collection Run ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1456,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "0dc3f0ee-1d73-4d9e-b4ab-4ba284430171",
+      "name": "Loop Over Controls (Batch 5)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1184,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.source_system}}",
+                    "rightValue": "aws",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "d4d71dcf-fb81-463a-a274-42e462232509"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "aws"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.source_system}}",
+                    "rightValue": "github",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "59b3e7d9-953d-4f04-9f67-f8b825438f08"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "github"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.source_system}}",
+                    "rightValue": "manual",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "63621a78-bb44-4605-9199-8fbdad227ce0"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "manual"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "fa0e5c6b-4aec-4260-9c94-7368edf4a8bc",
+      "name": "Switch: Route by Source System",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -848,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "4LxGgN32gQBIbvZj",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/4LxGgN32gQBIbvZj",
+          "cachedResultName": "SOC2-2-Collector-AWS"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "control_id": "={{$json.control_id}}",
+            "evidence_type": "={{$json.evidence_type}}",
+            "params": "={{$json.collection_params}}",
+            "collection_run_id": "={{$json.collection_run_id}}",
+            "period_start": "={{$json.period_start}}",
+            "period_end": "={{$json.period_end}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "control_id",
+              "displayName": "control_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "evidence_type",
+              "displayName": "evidence_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "params",
+              "displayName": "params",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "collection_run_id",
+              "displayName": "collection_run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "period_start",
+              "displayName": "period_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "period_end",
+              "displayName": "period_end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "b2585ed5-9a6d-4e60-90fe-0d396711c83a",
+      "name": "Execute Workflow: AWS Collector",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -512,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "NRHkSr5PfRzT3CI2",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/NRHkSr5PfRzT3CI2",
+          "cachedResultName": "SOC2-3-Collector-GitHub"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "control_id": "={{$json.control_id}}",
+            "evidence_type": "={{$json.evidence_type}}",
+            "params": "={{$json.collection_params}}",
+            "collection_run_id": "={{$json.collection_run_id}}",
+            "period_start": "={{$json.period_start}}",
+            "period_end": "={{$json.period_end}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "control_id",
+              "displayName": "control_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "evidence_type",
+              "displayName": "evidence_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "params",
+              "displayName": "params",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "collection_run_id",
+              "displayName": "collection_run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "period_start",
+              "displayName": "period_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "period_end",
+              "displayName": "period_end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "4407e561-75e2-4f7e-8df6-c8bba12fe7ab",
+      "name": "Execute Workflow: GitHub Collector",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -512,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO execution_log (workflow_name, node_name, status, message, payload) VALUES ('SOC2-Orchestrator-Master','Switch: Route by Source System','warning','Unsupported or manual source_system, skipped', {{JSON.stringify($json)}}::jsonb);",
+        "options": {}
+      },
+      "id": "ae06e031-b9ea-4799-8b40-90265f7ddba9",
+      "name": "Postgres: Log Unsupported Source (Skip)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -576,
+        864
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "81f82e4d-cadc-4807-a200-8e57288a95e5",
+      "name": "Merge Collector Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        -160,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nreturn items.map(item => {\n  const raw = JSON.stringify(item.json.raw_data ?? {});\n  item.json.evidence_hash = crypto.createHash('sha256').update(raw).digest('hex');\n  return item;\n});"
+      },
+      "id": "4baad842-ff7c-4c52-b960-5477a01819c2",
+      "name": "Code: Normalize + Hash Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO evidence_collections\n  (control_id, collection_run_id, source_system, evidence_type, raw_data, evidence_hash, period_start, period_end)\nVALUES ($1,$2,$3,$4,$5,$6,$7,$8)\nON CONFLICT (control_id, period_start, period_end, evidence_hash) DO NOTHING\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [$json.control_id, $json.collection_run_id, $json.source_system, $json.evidence_type, JSON.stringify($json.raw_data), $json.evidence_hash, $json.period_start, $json.period_end] }}"
+        }
+      },
+      "id": "58914076-f1d8-440d-923d-a7cc1d77d148",
+      "name": "Postgres: Insert Evidence (Idempotent)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        272,
+        624
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.id}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f73da640-cb7a-4ae3-a8ee-ca1889d597e5",
+      "name": "IF: New Evidence Row Inserted",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "xn3snvLuCUPMKogr",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/xn3snvLuCUPMKogr",
+          "cachedResultName": "SOC2-4-AI-Validator"
+        },
+        "workflowInputs": {
+          "value": {
+            "evidence_collection_id": "={{$json.id}}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "f8e22f94-1fcd-4bc6-9372-4d62d28d2453",
+      "name": "Execute Workflow: AI Validator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE controls SET last_collected_at = now() WHERE control_id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$json.control_id] }}"
+        }
+      },
+      "id": "f6470dc3-8b58-4787-8ae8-acbaa5433e92",
+      "name": "Postgres: Update last_collected_at",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1008,
+        1056
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT status, count(*) FROM execution_log WHERE workflow_name = 'SOC2-Orchestrator-Master' AND created_at::date = current_date GROUP BY status;",
+        "options": {}
+      },
+      "id": "9004548b-7fed-4c04-9232-4487585e84c0",
+      "name": "Postgres: Run Summary",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -832,
+        64
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C2YN77S2X",
+          "mode": "id"
+        },
+        "text": "=:shield: Daily evidence run complete for {{$now.toFormat('yyyy-MM-dd')}}. See execution_log for per-control breakdown.",
+        "otherOptions": {}
+      },
+      "id": "d3065fb5-0103-4bec-8c24-a4706cd8bcda",
+      "name": "Slack: Daily Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        -592,
+        64
+      ],
+      "webhookId": "14764475-3462-4e13-baa9-90ee770e835b",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 224,
+        "width": 368,
+        "color": "#320606"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2144,
+        576
+      ],
+      "typeVersion": 1,
+      "id": "8a729400-3477-4af0-845a-05feff82fe41",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# INFO",
+        "height": 272,
+        "width": 432,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1728,
+        544
+      ],
+      "typeVersion": 1,
+      "id": "cdd1dbb3-ff5c-4b31-94ee-e8c09e808fc6",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# LOOPING",
+        "height": 240,
+        "width": 192,
+        "color": "#200416"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1216,
+        544
+      ],
+      "typeVersion": 1,
+      "id": "85c0d287-0a9b-4573-a802-e11455e99320",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# SLACK ALERT",
+        "height": 256,
+        "width": 496,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -896,
+        -16
+      ],
+      "typeVersion": 1,
+      "id": "ce5f5560-29b5-4f2e-94bb-a94829fc0cfe",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# SOURCE SWITCHING",
+        "height": 736,
+        "width": 592,
+        "color": "#2E0736"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -912,
+        336
+      ],
+      "typeVersion": 1,
+      "id": "7e573578-201b-4c77-b726-5dd94dd96694",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# MERGING OUTPUT",
+        "height": 288,
+        "width": 672,
+        "color": "#0A152F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -240,
+        544
+      ],
+      "typeVersion": 1,
+      "id": "c2506f70-3212-4682-a237-d72e38f9c173",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "# INSERT EVIDENCE",
+        "height": 368,
+        "width": 736,
+        "color": "#081F2B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        448,
+        912
+      ],
+      "typeVersion": 1,
+      "id": "e2f48480-7ef9-492b-9534-1bf5d075b145",
+      "name": "Sticky Note6"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger — 02:00 UTC Daily": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Get Controls Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Get Controls Due": {
+      "main": [
+        [
+          {
+            "node": "Code: Assign Collection Run ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Assign Collection Run ID": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Controls (Batch 5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Controls (Batch 5)": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch: Route by Source System",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: Route by Source System": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow: AWS Collector",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Workflow: GitHub Collector",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres: Log Unsupported Source (Skip)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow: AWS Collector": {
+      "main": [
+        [
+          {
+            "node": "Merge Collector Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow: GitHub Collector": {
+      "main": [
+        [
+          {
+            "node": "Merge Collector Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Collector Results": {
+      "main": [
+        [
+          {
+            "node": "Code: Normalize + Hash Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Normalize + Hash Evidence": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Insert Evidence (Idempotent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Insert Evidence (Idempotent)": {
+      "main": [
+        [
+          {
+            "node": "IF: New Evidence Row Inserted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: New Evidence Row Inserted": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow: AI Validator",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Controls (Batch 5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow: AI Validator": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Update last_collected_at",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Update last_collected_at": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Controls (Batch 5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Log Unsupported Source (Skip)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Controls (Batch 5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Run Summary": {
+      "main": [
+        [
+          {
+            "node": "Slack: Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "1a6a5472-7135-495c-9c27-da7535632081",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "p911xYpSCnjdnFQR",
+  "tags": []
+}

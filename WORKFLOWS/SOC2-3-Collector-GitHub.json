@@ -1,0 +1,741 @@
+{
+  "name": "SOC2-3-Collector-GitHub",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "control_id"
+            },
+            {
+              "name": "evidence_type"
+            },
+            {
+              "name": "params"
+            },
+            {
+              "name": "collection_run_id"
+            },
+            {
+              "name": "period_start"
+            },
+            {
+              "name": "period_end"
+            }
+          ]
+        }
+      },
+      "id": "80b02600-c727-414a-bfb1-3a468002802f",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1040,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "branch_protection",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "8d82aeda-37a2-4d33-92eb-1308e72b3bf2"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "branch_protection"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "secret_scanning_alerts",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c0dfdb83-8fc3-4e3d-91ab-daf4491d77ce"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "secret_scanning_alerts"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "dependabot_alerts",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "40e5b47e-1820-4ddc-bec1-ce68bf3d244c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "dependabot_alerts"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "repo_collaborator_access",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "b5cd4ae2-052d-4f41-984d-0496b4d24140"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "repo_collaborator_access"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "commit_signing_required",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "62c2de28-d5cb-4b86-a724-4bf239641cad"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "commit_signing_required"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "0afc2e5f-d775-414d-bb97-c917bfa7159b",
+      "name": "Switch: evidence_type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -784,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.params.owner}}/{{$json.params.repo}}/branches/{{$json.params.branch}}/protection",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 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"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-compliance-collector"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3da92159-1836-4328-8752-d405ed848191",
+      "name": "HTTP: Get Branch Protection",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -272,
+        -208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = items[0].json;\n\n// Parse the payload whether n8n returned it cleanly or wrapped under error.message\nlet data = item;\nif (item.error && typeof item.error.message === 'string') {\n  const match = item.error.message.match(/\\{[\\s\\S]*\\}/);\n  if (match) {\n    try {\n      data = JSON.parse(match[0]);\n    } catch (e) {\n      data = {};\n    }\n  }\n}\n\nconst unprotected = data.message === 'Branch not protected' || item.statusCode === 404;\n\nreturn [{\n  json: {\n    raw_data: {\n      protected: !unprotected,\n      requiredReviews: data.required_pull_request_reviews?.required_approving_review_count ?? 0,\n      dismissStaleReviews: data.required_pull_request_reviews?.dismiss_stale_reviews ?? false,\n      requiresStatusChecks: Boolean(data.required_status_checks),\n      enforceAdmins: data.enforce_admins?.enabled ?? false\n    }\n  }\n}];"
+      },
+      "id": "5a479dea-09fb-43f5-a726-c74a358bdbfc",
+      "name": "Code: Parse Branch Protection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.params.owner}}/{{$json.params.repo}}/secret-scanning/alerts?state=open&per_page=100",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "token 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"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-compliance-collector"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "caf58ec5-c008-4e91-8422-295a5925c357",
+      "name": "HTTP: Get Secret Scanning Alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -272,
+        -16
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const list = Array.isArray(items[0]?.json) ? items[0].json : items;\nconst validAlerts = list.filter(i => i.json?.secret_type || i.secret_type);\nreturn [{\n  json: {\n    raw_data: {\n      openAlertCount: validAlerts.length,\n      alerts: validAlerts.map(i => {\n        const a = i.json || i;\n        return { type: a.secret_type, created: a.created_at };\n      })\n    }\n  }\n}];"
+      },
+      "id": "2b21fce5-433c-438d-9322-2d9986a90e3b",
+      "name": "Code: Summarize Secret Alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.params.owner}}/{{$json.params.repo}}/dependabot/alerts?state=open&per_page=100",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "token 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"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-compliance-collector"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "ced1f12f-e6a1-44f9-a1af-675293f0e8a6",
+      "name": "HTTP: Get Dependabot Alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -272,
+        176
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const byS = { critical: [], high: [], medium: [], low: [] };\nconst list = Array.isArray(items[0]?.json) ? items[0].json : items;\nfor (const i of list) {\n  const data = i.json || i;\n  if (!data?.security_advisory) continue;\n  const sev = data.security_advisory?.severity ?? 'low';\n  (byS[sev] ?? byS.low).push({ ghsa: data.security_advisory?.ghsa_id, created: data.created_at });\n}\nreturn [{\n  json: {\n    raw_data: {\n      counts: {\n        critical: byS.critical.length,\n        high: byS.high.length,\n        medium: byS.medium.length,\n        low: byS.low.length\n      },\n      critical: byS.critical,\n      high: byS.high\n    }\n  }\n}];"
+      },
+      "id": "b1ffa74c-143c-49cf-a376-2c0819894255",
+      "name": "Code: Bucket by Severity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.params.owner}}/{{$json.params.repo}}/collaborators?affiliation=direct&per_page=100",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "token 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"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-compliance-collector"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "61ee526a-790d-44e7-8934-3cbdfed76fc9",
+      "name": "HTTP: Get Collaborators",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -272,
+        368
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const list = Array.isArray(items[0]?.json) ? items[0].json : items;\n\n// Extract admins (users with admin: true permissions)\nconst admins = list\n  .map(i => i.json || i)\n  .filter(user => user && user.permissions?.admin === true)\n  .map(user => user.login);\n\nreturn [{\n  json: {\n    raw_data: {\n      totalCollaborators: list.filter(i => (i.json || i)?.login).length,\n      adminCount: admins.length,\n      admins: admins\n    }\n  }\n}];"
+      },
+      "id": "db69fc96-d4da-4200-ba31-523744dce274",
+      "name": "Code: Flag Excess Admins",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.params.owner}}/{{$json.params.repo}}/branches/{{$json.params.branch}}/protection/required_signatures",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "token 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"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-compliance-collector"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "65becb2e-9a24-409e-85c3-6c4870839e72",
+      "name": "HTTP: Get Required Signatures",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -272,
+        560
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = items[0].json;\n\n// Extract body if wrapped inside an n8n response or error payload\nlet data = item;\nif (item.error && typeof item.error.message === 'string') {\n  const match = item.error.message.match(/\\{[\\s\\S]*\\}/);\n  if (match) {\n    try {\n      data = JSON.parse(match[0]);\n    } catch (e) {\n      data = {};\n    }\n  }\n}\n\n// GitHub returns { enabled: true/false } or 404 if not enabled/protected\nconst isEnabled = data.enabled === true;\n\nreturn [{\n  json: {\n    raw_data: {\n      signingRequired: isEnabled\n    }\n  }\n}];"
+      },
+      "id": "c2a96326-c334-4b95-8461-e83a329a2e7b",
+      "name": "Code: Parse Signing Requirement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "control_id",
+              "type": "string",
+              "value": "={{$('Execute Workflow Trigger').item.json.control_id}}"
+            },
+            {
+              "name": "evidence_type",
+              "type": "string",
+              "value": "={{$('Execute Workflow Trigger').item.json.evidence_type}}"
+            },
+            {
+              "name": "source_system",
+              "type": "string",
+              "value": "github"
+            },
+            {
+              "name": "raw_data",
+              "type": "object",
+              "value": "={{$json.raw_data}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "29356220-529c-47ee-b863-9bcdebab570c",
+      "name": "Set: Normalize Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 208,
+        "width": 352,
+        "color": "#390909"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1264,
+        128
+      ],
+      "typeVersion": 1,
+      "id": "75726799-52f1-443e-bc14-707ce407790c",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# CHECKING EVIDENCE",
+        "height": 1088,
+        "width": 304,
+        "color": "#30081B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -336,
+        -320
+      ],
+      "typeVersion": 1,
+      "id": "e4ddad7a-5c0e-43bd-b94a-eb4de886772a",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# SWITCH\n",
+        "height": 400,
+        "width": 304,
+        "color": "#30081B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -832,
+        32
+      ],
+      "typeVersion": 1,
+      "id": "a53df0ca-c1de-4493-9e91-fb54f65cc107",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# PARSING",
+        "height": 1040,
+        "width": 304,
+        "color": "#1E0523"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        64,
+        -304
+      ],
+      "typeVersion": 1,
+      "id": "f8e326e1-ee02-4271-bb4a-d0b321453704",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# NORMALIZE",
+        "height": 304,
+        "width": 288,
+        "color": "#092743"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        544,
+        64
+      ],
+      "typeVersion": 1,
+      "id": "eb578557-19fd-43e3-98ba-4ca3ab0ac675",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch: evidence_type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: evidence_type": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Get Branch Protection",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Get Secret Scanning Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Get Dependabot Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Get Collaborators",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: Get Required Signatures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Get Branch Protection": {
+      "main": [
+        [
+          {
+            "node": "Code: Parse Branch Protection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Parse Branch Protection": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Get Secret Scanning Alerts": {
+      "main": [
+        [
+          {
+            "node": "Code: Summarize Secret Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Summarize Secret Alerts": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Get Dependabot Alerts": {
+      "main": [
+        [
+          {
+            "node": "Code: Bucket by Severity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Bucket by Severity": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Get Collaborators": {
+      "main": [
+        [
+          {
+            "node": "Code: Flag Excess Admins",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Flag Excess Admins": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: Get Required Signatures": {
+      "main": [
+        [
+          {
+            "node": "Code: Parse Signing Requirement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Parse Signing Requirement": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "cac8a95c-263d-46bd-89dd-7058fb4110cf",
+  "meta": {
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "NRHkSr5PfRzT3CI2",
+  "tags": []
+}

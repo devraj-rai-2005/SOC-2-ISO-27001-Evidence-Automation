@@ -1,0 +1,1162 @@
+{
+  "name": "SOC2-2-Collector-AWS",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "control_id"
+            },
+            {
+              "name": "evidence_type"
+            },
+            {
+              "name": "params"
+            },
+            {
+              "name": "collection_run_id"
+            },
+            {
+              "name": "period_start"
+            },
+            {
+              "name": "period_end"
+            }
+          ]
+        }
+      },
+      "id": "9a8569b1-f063-4b6f-ae55-8ccf4834b7a6",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -2320,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "iam_password_policy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "23a3f6e3-591e-42e6-9f0d-7802e7f982af"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "iam_password_policy"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "iam_mfa_status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "f314ef3a-df58-43c4-9a53-468d2024d811"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "iam_mfa_status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "s3_encryption",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "56a3bd81-22a4-4ac1-8a49-6497338a1887"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "s3_encryption"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "cloudtrail_status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a882d789-9912-4d48-a50c-0fbc9cfe0a59"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cloudtrail_status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "guardduty_findings",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1f6acb77-4b43-4c50-b10d-251084dcf61f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "guardduty_findings"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.evidence_type}}",
+                    "rightValue": "security_groups_open_ports",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5d608e1b-df18-4750-b0f9-33b2a45e9ddb"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "security_groups_open_ports"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "6e5d2204-844f-4a3f-84ea-eabdc5224438",
+      "name": "Switch: evidence_type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -2016,
+        1456
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://iam.amazonaws.com/?Action=GetAccountPasswordPolicy&Version=2010-05-08",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "3fb066fc-ba5d-4383-9923-7f3abb0d55c5",
+      "name": "HTTP: GetAccountPasswordPolicy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1456,
+        800
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        },
+        "httpHeaderAuth": {
+          "id": "1ErHpUdMvm7siAhF",
+          "name": "MISTRAL API KEY AUTH"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = items[0].json;\nconst data = item.body || item;\n\n// Check if AWS returned NoSuchEntity (No custom password policy configured)\nif (data.Error && data.Error.Code === 'NoSuchEntity') {\n  return [{\n    json: {\n      raw_data: {\n        policyExists: false,\n        minimumLength: 0,\n        requireSymbols: false,\n        requireNumbers: false,\n        maxPasswordAgeDays: 0,\n        reusePrevention: 0,\n        status: \"NON_COMPLIANT_NO_POLICY_CONFIGURED\"\n      }\n    }\n  }];\n}\n\n// If a policy exists (parsed from XML or JSON)\nconst p = data.GetAccountPasswordPolicyResponse?.GetAccountPasswordPolicyResult?.PasswordPolicy || {};\nreturn [{\n  json: {\n    raw_data: {\n      policyExists: true,\n      minimumLength: Number(p.MinimumPasswordLength || 0),\n      requireSymbols: p.RequireSymbols === 'true',\n      requireNumbers: p.RequireNumbers === 'true',\n      maxPasswordAgeDays: Number(p.MaxPasswordAge ?? 0),\n      reusePrevention: Number(p.PasswordReusePrevention ?? 0)\n    }\n  }\n}];"
+      },
+      "id": "5878e4aa-1543-4b27-8bd2-bfa7788fefac",
+      "name": "Code: Extract Password Policy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1120,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://iam.amazonaws.com/?Action=GenerateCredentialReport&Version=2010-05-08",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b907a00f-d06d-464d-b7ea-08bf6e256553",
+      "name": "HTTP: GenerateCredentialReport",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1568,
+        1136
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://iam.amazonaws.com/?Action=GetCredentialReport&Version=2010-05-08",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "id": "17711ea9-8677-43e9-8ab9-401231212669",
+      "name": "HTTP: GetCredentialReport",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1104,
+        1120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const xml = items[0].json.GetCredentialReportResponse.GetCredentialReportResult;\nconst csv = Buffer.from(xml.Content, 'base64').toString('utf-8');\nconst lines = csv.split('\\n').filter(Boolean);\nconst header = lines[0].split(',');\nconst rows = lines.slice(1).map(r => r.split(','));\nconst uIdx = header.indexOf('user'), caIdx = header.indexOf('password_enabled'), mfaIdx = header.indexOf('mfa_active');\nconst noMfa = rows.filter(r => r[caIdx] === 'true' && r[mfaIdx] === 'false').map(r => r[uIdx]);\nreturn [{ json: { raw_data: { totalUsers: rows.length, consoleUsersWithoutMfa: noMfa, nonCompliantCount: noMfa.length } } }];"
+      },
+      "id": "908399f4-3b2f-4c03-b8b2-f75572b1223b",
+      "name": "Code: Parse MFA Compliance",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "f192a33b-aec7-4711-9f7d-21af19c49707",
+      "name": "Loop Over Buckets",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1520,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://{{$json.currentBucket}}.s3.amazonaws.com/?encryption",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {}
+      },
+      "id": "a1d313fc-00a8-4180-9254-81ea8566bd30",
+      "name": "HTTP: GetBucketEncryption",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1280,
+        1600
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://{{$json.currentBucket}}.s3.amazonaws.com/?publicAccessBlock",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {}
+      },
+      "id": "465def60-e8ef-403c-9449-b68754f7b508",
+      "name": "HTTP: GetPublicAccessBlock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1056,
+        1600
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { raw_data: {\n  bucket: items[0].json.currentBucket,\n  encrypted: !(items[0].json.Error && items[0].json.Error.Code === 'ServerSideEncryptionConfigurationNotFoundError'),\n  publicAccessBlocked: !items[0].json.Error\n}}}];"
+      },
+      "id": "0c7e4dcc-61a9-4a5a-b297-5dd43cecd67b",
+      "name": "Code: Merge Bucket Findings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -800,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://cloudtrail.{{$json.collection_params.region || $json.params?.region || 'us-east-1'}}.amazonaws.com/",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-amz-json-1.1"
+            },
+            {
+              "name": "X-Amz-Target",
+              "value": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.DescribeTrails"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"includeShadowTrails\": true}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e32bbad6-de8c-4cf7-8059-4a8c14a8f6b8",
+      "name": "HTTP: DescribeTrails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1520,
+        1984
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = items[0].json;\nconst data = typeof raw.data === 'string' ? JSON.parse(raw.data) : (raw.trailList ? raw : (raw.body || {}));\nconst trails = data.trailList || [];\n\nif (!trails.length) {\n  return [{\n    json: {\n      hasTrails: false,\n      trailArn: null,\n      _trail: null,\n      region: $('Switch: evidence_type').item.json.collection_params?.region || 'us-east-1'\n    }\n  }];\n}\n\nconst trail = trails.find(t => t.IsOrganizationTrail) || trails[0];\nreturn [{\n  json: {\n    hasTrails: true,\n    trailArn: trail.TrailARN,\n    _trail: trail,\n    region: $('Switch: evidence_type').item.json.collection_params?.region || 'us-east-1'\n  }\n}];"
+      },
+      "id": "ae7b9dd2-1e06-419e-a8ca-a0d0452ff6eb",
+      "name": "Code: Pick Org Trail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1296,
+        1984
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://cloudtrail.{{$json.region || 'us-east-1'}}.amazonaws.com/",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-amz-json-1.1"
+            },
+            {
+              "name": "X-Amz-Target",
+              "value": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.GetTrailStatus"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"Name\": $json.trailArn } }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e8aed081-47c5-48bc-820d-dd27befa09bf",
+      "name": "HTTP: GetTrailStatus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1072,
+        1984
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = items[0].json;\n\nif (item.hasTrails === false || !item.trailArn) {\n  return [{\n    json: {\n      raw_data: {\n        trailConfigured: false,\n        isLogging: false,\n        isMultiRegionTrail: false,\n        logFileValidationEnabled: false,\n        latestDeliveryTime: null,\n        status: \"NON_COMPLIANT_NO_TRAIL\"\n      }\n    }\n  }];\n}\n\nconst t = item.body || item;\nreturn [{\n  json: {\n    raw_data: {\n      trailConfigured: true,\n      isLogging: Boolean(t.IsLogging),\n      isMultiRegionTrail: item._trail ? item._trail.IsMultiRegionTrail : null,\n      logFileValidationEnabled: item._trail ? item._trail.LogFileValidationEnabled : null,\n      latestDeliveryTime: t.LatestDeliveryTime || null\n    }\n  }\n}];"
+      },
+      "id": "3255e050-1a2c-4341-b1e9-5355184b4e60",
+      "name": "Code: Extract CloudTrail Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        1968
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://guardduty.{{$json.collection_params.region || $json.params?.region || 'us-east-1'}}.amazonaws.com/detector",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "67b02fe7-7a94-4b05-ac68-ff7ffb7b4c2b",
+      "name": "HTTP: ListDetectors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1376,
+        2320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://guardduty.{{$('Switch: evidence_type').item.json.collection_params?.region || 'us-east-1'}}.amazonaws.com/detector/{{$json.detectorIds?.[0] || 'none'}}/findings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"findingCriteria\": {\"criterion\": {\"severity\": {\"Gte\": 7}}}, \"maxResults\": 50}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "752c263c-e4d5-41ab-9223-9ba4f2cdc6b6",
+      "name": "HTTP: ListFindings (High Severity)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1120,
+        2304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ids = items[0].json.FindingIds ?? [];\nreturn [{ json: { raw_data: { highSeverityFindingCount: ids.length, findingIds: ids } } }];"
+      },
+      "id": "aa7e33ae-b01a-475e-9653-ade9fabf6010",
+      "name": "Code: Summarize Findings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        2288
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://ec2.{{$json.collection_params?.region || 'us-east-1'}}.amazonaws.com/?Action=DescribeSecurityGroups&Version=2016-11-15",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "aws",
+        "options": {}
+      },
+      "id": "94e2fea3-1343-4e8d-8df9-b9c3a3df5a1f",
+      "name": "HTTP: DescribeSecurityGroups",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1328,
+        2688
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "aws": {
+          "id": "mR1geK8kXr4hRBPt",
+          "name": "AWS (IAM) account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "af71fac1-7216-4157-a968-c4841b4c2339",
+      "name": "XML to JSON: Security Groups",
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        -1104,
+        2688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = items[0].json.DescribeSecurityGroupsResponse.securityGroupInfo.item;\nconst groups = Array.isArray(info) ? info : [info];\nconst risky = [];\nfor (const g of groups) {\n  const perms = [].concat(g.ipPermissions?.item ?? []);\n  for (const p of perms) {\n    const ranges = [].concat(p.ipRanges?.item ?? []);\n    if (ranges.some(r => r.cidrIp === '0.0.0.0/0') && ['22','3389'].includes(String(p.fromPort))) {\n      risky.push({ groupId: g.groupId, port: p.fromPort });\n    }\n  }\n}\nreturn [{ json: { raw_data: { totalGroups: groups.length, riskyGroups: risky } } }];"
+      },
+      "id": "84e75992-10ea-4da7-9506-11682de98cee",
+      "name": "Code: Flag Open Admin Ports",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        2688
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "control_id",
+              "type": "string",
+              "value": "={{$('Execute Workflow Trigger').item.json.control_id}}"
+            },
+            {
+              "name": "evidence_type",
+              "type": "string",
+              "value": "={{$('Execute Workflow Trigger').item.json.evidence_type}}"
+            },
+            {
+              "name": "source_system",
+              "type": "string",
+              "value": "aws"
+            },
+            {
+              "name": "raw_data",
+              "type": "object",
+              "value": "={{$json.raw_data}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "65e432f3-4d81-4758-a016-3d497421a5db",
+      "name": "Set: Normalize Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -272,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 7
+      },
+      "id": "c1e99d46-7d2a-4ab0-afbd-59543e255131",
+      "name": "Wait 7s: Report Generation",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -1312,
+        1120
+      ],
+      "webhookId": "9e717842-778b-469b-876e-cc46d6694807"
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 240,
+        "width": 384,
+        "color": "#3C0606"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2560,
+        1456
+      ],
+      "typeVersion": 1,
+      "id": "7c754927-3477-4265-8f8e-9137edf1a7a9",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# SWITCH",
+        "height": 400,
+        "width": 304,
+        "color": "#2A041C"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -2096,
+        1360
+      ],
+      "typeVersion": 1,
+      "id": "72b31509-e086-4acd-8ed7-c55003e3292e",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# PASSWORD",
+        "height": 272,
+        "width": 624,
+        "color": "#180425"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1568,
+        720
+      ],
+      "typeVersion": 1,
+      "id": "d0fa3ea7-cbec-4cc0-b220-6fa3d4f4eb3c",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# CREDENTIAL",
+        "height": 288,
+        "width": 976,
+        "color": "#061037"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1648,
+        1040
+      ],
+      "typeVersion": 1,
+      "id": "baf7fe1c-9961-43cf-baa4-eabcb86dd89a",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# BUCKET LOOPING",
+        "height": 400,
+        "width": 992,
+        "color": "#022022"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1616,
+        1424
+      ],
+      "typeVersion": 1,
+      "id": "6c1de992-0856-48bb-aeae-88f03e3a0e19",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# DESCRIBE TRAILS",
+        "height": 256,
+        "width": 960,
+        "color": "#042011"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1584,
+        1888
+      ],
+      "typeVersion": 1,
+      "id": "5401f0a1-f4c3-472e-80fb-253488e294fd",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "# LIST DETECTOR",
+        "height": 256,
+        "width": 720,
+        "color": "#2E2705"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1440,
+        2224
+      ],
+      "typeVersion": 1,
+      "id": "0919af1c-0db5-406d-8c5b-9de44448aed1",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "content": "# ADMIN",
+        "height": 272,
+        "width": 688,
+        "color": "#381A05"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1392,
+        2608
+      ],
+      "typeVersion": 1,
+      "id": "062addce-01bb-47a3-9625-e0b4ba723ff2",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "# NORMAIZE",
+        "height": 240,
+        "color": "#2F232C"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -336,
+        1424
+      ],
+      "typeVersion": 1,
+      "id": "bc408974-c21f-4455-a55e-8b4352465f25",
+      "name": "Sticky Note8"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch: evidence_type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: evidence_type": {
+      "main": [
+        [
+          {
+            "node": "HTTP: GetAccountPasswordPolicy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: GenerateCredentialReport",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Buckets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: DescribeTrails",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: ListDetectors",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: DescribeSecurityGroups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: GetAccountPasswordPolicy": {
+      "main": [
+        [
+          {
+            "node": "Code: Extract Password Policy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Extract Password Policy": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: GenerateCredentialReport": {
+      "main": [
+        [
+          {
+            "node": "Wait 7s: Report Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: GetCredentialReport": {
+      "main": [
+        [
+          {
+            "node": "Code: Parse MFA Compliance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Parse MFA Compliance": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Buckets": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP: GetBucketEncryption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: GetBucketEncryption": {
+      "main": [
+        [
+          {
+            "node": "HTTP: GetPublicAccessBlock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: GetPublicAccessBlock": {
+      "main": [
+        [
+          {
+            "node": "Code: Merge Bucket Findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Merge Bucket Findings": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Buckets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: DescribeTrails": {
+      "main": [
+        [
+          {
+            "node": "Code: Pick Org Trail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Pick Org Trail": {
+      "main": [
+        [
+          {
+            "node": "HTTP: GetTrailStatus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: GetTrailStatus": {
+      "main": [
+        [
+          {
+            "node": "Code: Extract CloudTrail Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Extract CloudTrail Status": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: ListDetectors": {
+      "main": [
+        [
+          {
+            "node": "HTTP: ListFindings (High Severity)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: ListFindings (High Severity)": {
+      "main": [
+        [
+          {
+            "node": "Code: Summarize Findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Summarize Findings": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: DescribeSecurityGroups": {
+      "main": [
+        [
+          {
+            "node": "XML to JSON: Security Groups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "XML to JSON: Security Groups": {
+      "main": [
+        [
+          {
+            "node": "Code: Flag Open Admin Ports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Flag Open Admin Ports": {
+      "main": [
+        [
+          {
+            "node": "Set: Normalize Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 7s: Report Generation": {
+      "main": [
+        [
+          {
+            "node": "HTTP: GetCredentialReport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ab38c78a-b63f-47fd-95cf-35ba1ca33a2c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "4LxGgN32gQBIbvZj",
+  "tags": []
+}

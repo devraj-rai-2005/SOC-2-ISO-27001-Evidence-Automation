@@ -1,0 +1,323 @@
+{
+  "name": "SOC2-7-Error-Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "954dbe72-4987-4684-a8ac-f0920dbc2892",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1040,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = items[0].json;\nreturn [{ json: {\n  workflow_name: e.workflow?.name,\n  execution_id: e.execution?.id,\n  node_name: e.execution?.lastNodeExecuted,\n  message: e.execution?.error?.message ?? 'Unknown error',\n  payload: e.execution?.error ?? {}\n} }];"
+      },
+      "id": "18c00eb8-e1c6-43d4-91ef-04af91864b99",
+      "name": "Code: Extract Error Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO execution_log (workflow_name, execution_id, node_name, status, message, payload) \nVALUES ($1, $2, $3, 'error', $4, $5::jsonb)\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.workflow_name, $json.execution_id, $json.node_name, $json.message, JSON.stringify($json.payload)] }}"
+        }
+      },
+      "id": "e0413939-7242-48ab-a117-a179d69e004b",
+      "name": "Postgres: Insert execution_log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -480,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT count(*)::int AS c \nFROM execution_log \nWHERE workflow_name = $1 \n  AND status = 'error' \n  AND created_at > now() - INTERVAL '1 hour';",
+        "options": {
+          "queryReplacement": "={{ [$('Code: Extract Error Context').first().json.workflow_name] }}"
+        }
+      },
+      "id": "ff09a4dd-5386-4195-b34c-6405a84c7643",
+      "name": "Postgres: Count Recent Failures",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -272,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RRDzghHzEEmQFzAj",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.c) }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "id": "f0377d74-d1a6-4619-a231-64eae3cd6500"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b7c03ddf-5c41-4afe-bbb6-fef2fc5742cd",
+      "name": "IF: Failure Count >= 3",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        48,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "C0C2YN77S2X"
+        },
+        "text": "=:red_circle: @here {{$('Code: Extract Error Context').item.json.workflow_name}} has failed {{$json.c}} times in the last hour. Latest error: {{$('Code: Extract Error Context').item.json.message}}. Evidence collection may be stalled — investigate immediately.",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "0b2a4135-ff97-4189-9c51-4506cb74b849",
+      "name": "Slack: Critical Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        384,
+        -80
+      ],
+      "webhookId": "41591ab1-90fb-4729-bfa7-9cbcf571e30f",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0C2YN77S2X",
+          "mode": "id"
+        },
+        "text": "=:warning: *Workflow Failure Alert*\n*Workflow*: {{ $('Code: Extract Error Context').first().json.workflow_name }}\n*Failed Node*: `{{ $('Code: Extract Error Context').first().json.node_name }}`\n*Error*: {{ $('Code: Extract Error Context').first().json.message }}\n*Execution ID*: {{ $('Code: Extract Error Context').first().json.execution_id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "f447cde1-215c-4edb-873c-4a6c4e9c1d39",
+      "name": "Slack: Warning Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        384,
+        112
+      ],
+      "webhookId": "920a69ef-cf7d-454f-a87d-af1acede914d",
+      "credentials": {
+        "slackApi": {
+          "id": "R65MpqHr4geEeydQ",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# TRIGGER",
+        "height": 192,
+        "width": 352,
+        "color": "#30081B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1264,
+        -64
+      ],
+      "typeVersion": 1,
+      "id": "75e293d7-31a4-4333-a50d-9cda6fb95cc8",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# VALIDATION",
+        "height": 224,
+        "color": "#320A33"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -832,
+        -96
+      ],
+      "typeVersion": 1,
+      "id": "8e763449-4c02-4a68-a39d-8e7abde368ca",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# POSTGRES DATABASE",
+        "height": 304,
+        "width": 416,
+        "color": "#080628"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -528,
+        -112
+      ],
+      "typeVersion": 1,
+      "id": "9653a7e1-626e-4756-bed8-5b5cbf636ccd",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# ROUTE",
+        "height": 224,
+        "color": "#0F2A43"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -32,
+        -96
+      ],
+      "typeVersion": 1,
+      "id": "23ebfb49-b6a2-4e11-88e6-70e399f65cdf",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# SLACK RESPONSE",
+        "height": 448,
+        "width": 272,
+        "color": "#051F0D"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        304,
+        -176
+      ],
+      "typeVersion": 1,
+      "id": "277081b4-b21b-491e-9ba2-e6a21cc87b5a",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code: Extract Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Extract Error Context": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Insert execution_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Insert execution_log": {
+      "main": [
+        [
+          {
+            "node": "Postgres: Count Recent Failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres: Count Recent Failures": {
+      "main": [
+        [
+          {
+            "node": "IF: Failure Count >= 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: Failure Count >= 3": {
+      "main": [
+        [
+          {
+            "node": "Slack: Critical Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: Warning Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "3a4be2ac-a2c2-4046-9da5-97db6a4d77fe",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f9858edc060d4ef10e74815cdc4d84df2f3f450a335fa0c7add40cb11bdaaafc"
+  },
+  "nodeGroups": [],
+  "id": "N78qXTGTVSBU7W5v",
+  "tags": []
+}
